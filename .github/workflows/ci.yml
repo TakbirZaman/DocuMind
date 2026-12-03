@@ -1,0 +1,26 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Backend dependency install and syntax check
+        working-directory: documind-backend
+        run: |
+          npm install
+          find src -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+          node --check server.js
+      - name: Frontend dependency install and production build
+        working-directory: documind-frontend
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:5000
+        run: |
+          npm install
+          npm run build
