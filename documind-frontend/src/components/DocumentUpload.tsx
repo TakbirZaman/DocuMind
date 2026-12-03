@@ -5,12 +5,13 @@ import type { Document } from '../app/page';
 
 interface Props {
   apiBase: string;
+  token: string;
   onSuccess: (doc: Document) => void;
 }
 
 type UploadState = 'idle' | 'dragging' | 'uploading' | 'success' | 'error';
 
-export default function DocumentUpload({ apiBase, onSuccess }: Props) {
+export default function DocumentUpload({ apiBase, token, onSuccess }: Props) {
   const [state, setState] = useState<UploadState>('idle');
   const [message, setMessage] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -44,6 +45,7 @@ export default function DocumentUpload({ apiBase, onSuccess }: Props) {
     try {
       const res = await fetch(`${apiBase}/api/documents/upload`, {
         method: 'POST',
+        headers: { Authorization: 'Bearer ' + token },
         body: form,
       });
       const data = await res.json();
@@ -67,7 +69,7 @@ export default function DocumentUpload({ apiBase, onSuccess }: Props) {
       setMessage(err.message);
       setTimeout(() => setState('idle'), 4000);
     }
-  }, [apiBase, onSuccess]);
+  }, [apiBase, token, onSuccess]);
 
   const onDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
