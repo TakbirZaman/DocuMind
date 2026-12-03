@@ -5,7 +5,7 @@ const { extractText, chunkText } = require('../services/pdfParser.service');
 const { embedChunks } = require('../services/embedding.service');
 
 function safeFilename(name) {
-  const basename = path.basename(String(name || '').replace(/\\\\/g, '/'));
+  const basename = String(name || '').split(String.fromCharCode(92)).pop().split('/').pop();
   const cleaned = basename.replace(/[\\x00-\\x1f\\x7f]/g, '').trim().slice(0, 180);
   return cleaned || 'document.pdf';
 }
