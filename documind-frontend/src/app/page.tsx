@@ -5,6 +5,7 @@ import DocumentUpload from '../components/DocumentUpload';
 import DocumentList from '../components/DocumentList';
 import ChatInterface from '../components/ChatInterface';
 import { useToast, ToastContainer } from '../components/Toast';
+import { useAuth, AuthScreen } from '../components/AuthProvider';
 
 export interface Document {
   _id: string;
@@ -26,11 +27,14 @@ export default function Home() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [healthOk, setHealthOk] = useState<boolean | null>(null);
   const { toasts, show, dismiss } = useToast();
+  const { token, user, ready, logout } = useAuth();
+  const authHeaders = token ? { Authorization: 'Bearer ' + token } : {};
 
   const fetchDocuments = async () => {
     setFetchError(null);
     try {
-      const res = await fetch(`${API}/api/documents`);
+      if (!token) return;
+      const res = await fetch(`${API}/api/documents`, { headers: authHeaders });
       if (!res.ok) throw new Error(`Server ${res.status}`);
       const data = await res.json();
       setDocuments(data);
@@ -43,10 +47,11 @@ export default function Home() {
   };
 
   useEffect(() => {
+    if (!ready) return;
+    if (!token) { setLoading(false); return; }
     fetchDocuments();
-    // health check
     fetch(`${API}/health`).then(r => setHealthOk(r.ok)).catch(() => setHealthOk(false));
-  }, []);
+  }, [ready, token]);
 
   const handleUploadSuccess = (doc: Document) => {
     setDocuments(prev => [doc, ...prev]);
@@ -63,7 +68,7 @@ export default function Home() {
   const handleDelete = async (id: string) => {
     const docName = documents.find(d => d._id === id)?.originalName || 'Document';
     try {
-      const res = await fetch(`${API}/api/documents/${id}`, { method: 'DELETE' });
+      const res = await fetch(`${API}/api/documents/${id}`, { method: 'DELETE', headers: authHeaders });
       if (!res.ok) throw new Error('Delete failed');
       setDocuments(prev => prev.filter(d => d._id !== id));
       if (selectedDoc?._id === id) setSelectedDoc(null);
@@ -72,6 +77,9 @@ export default function Home() {
       show(err.message || 'Delete failed', 'error');
     }
   };
+
+  if (!ready) return <div className="min-h-screen bg-surface flex items-center justify-center text-muted">Loading DocuMind…</div>;
+  if (!token) return <AuthScreen />;
 
   return (
     <div className="flex h-screen overflow-hidden bg-surface">
@@ -100,14 +108,14 @@ export default function Home() {
               <span className="font-semibold text-text text-sm tracking-tight">DocuMind</span>
               <span className={`ml-1 w-2 h-2 rounded-full ${healthOk === null ? 'bg-yellow-400' : healthOk ? 'bg-green-400' : 'bg-red-400'}`} title={healthOk ? 'Backend online' : healthOk === false ? 'Backend offline' : 'Checking...'} />
             </div>
-            <p className="text-muted text-xs mt-1.5">Chat with your PDFs</p>
+            <p className="text-muted text-xs mt-1.5">Chat with your PDFs · {user?.email}</p>
           </div>
           <button onClick={() => setSidebarOpen(false)} className="lg:hidden p-1 text-muted hover:text-text" aria-label="Close menu">✕</button>
         </div>
 
         {/* Upload */}
         <div className="px-4 py-4 border-b border-border">
-          <DocumentUpload apiBase={API} onSuccess={handleUploadSuccess} />
+          <DocumentUpload apiBase={API} token={token} onSuccess={handleUploadSuccess} />
           {healthOk === false && (
             <p className="text-xs text-red-300 mt-2 bg-red-500/10 border border-red-500/20 rounded px-2 py-1">
               Backend offline — check <code className="font-mono">http://localhost:5000/health</code>
@@ -150,6 +158,7 @@ export default function Home() {
             Powered by <span className="text-accent">GPT-4o-mini</span> + RAG
           </p>
           <p className="text-[11px] text-muted/60 mt-1">Tip: try “Summarize the key points”</p>
+          <button onClick={logout} className="mt-2 text-xs text-muted hover:text-text">Sign out</button>
         </div>
       </aside>
 
@@ -166,7 +175,7 @@ export default function Home() {
 
         <main className="flex-1 flex flex-col overflow-hidden">
           {selectedDoc ? (
-            <ChatInterface document={selectedDoc} apiBase={API} />
+            <ChatInterface document={selectedDoc} apiBase={API} token={token} />
           ) : (
             <EmptyState />
           )}
