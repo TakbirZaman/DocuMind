@@ -23,9 +23,9 @@ export default function DocumentUpload({ apiBase, token, onSuccess }: Props) {
       setTimeout(() => setState('idle'), 3000);
       return;
     }
-    if (file.size > 50 * 1024 * 1024) {
+    if (file.size > 15 * 1024 * 1024) {
       setState('error');
-      setMessage('File too large — max 50 MB.');
+      setMessage('File too large — max 15 MB.');
       setTimeout(() => setState('idle'), 3000);
       return;
     }
@@ -148,7 +148,7 @@ export default function DocumentUpload({ apiBase, token, onSuccess }: Props) {
               <span className="text-accent font-medium">Click to upload</span>
               {' '}or drag PDF here
             </p>
-            <p className="text-[11px] text-muted/70">PDF only · max 50 MB</p>
+            <p className="text-[11px] text-muted/70">PDF only · max 15 MB</p>
           </div>
         )}
       </div>
