@@ -7,6 +7,7 @@ import type { Document } from '../app/page';
 interface Props {
   document: Document;
   apiBase: string;
+  token: string;
 }
 
 interface Message {
@@ -23,7 +24,7 @@ const SUGGESTED_QUESTIONS = [
   'List any important data or statistics.',
 ];
 
-export default function ChatInterface({ document, apiBase }: Props) {
+export default function ChatInterface({ document, apiBase, token }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
@@ -71,7 +72,7 @@ export default function ChatInterface({ document, apiBase }: Props) {
     try {
       const res = await fetch(`${apiBase}/api/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ documentId: document._id, question: q }),
         signal: controller.signal,
       });
@@ -132,7 +133,7 @@ export default function ChatInterface({ document, apiBase }: Props) {
       abortRef.current = null;
       setTimeout(() => inputRef.current?.focus(), 50);
     }
-  }, [document._id, apiBase, isStreaming]);
+  }, [document._id, apiBase, token, isStreaming]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
