@@ -37,18 +37,19 @@ async function uploadDocument(req, res) {
 
 async function listDocuments(req, res) {
   try {
-    const docs = await Document.find({ owner: req.user.id })
-      .select('filename originalName pageCount charCount uploadedAt chunks')
-      .sort({ uploadedAt: -1 }).lean();
-    return res.json(docs.map(d => ({
-      _id: d._id,
-      filename: d.filename,
-      originalName: d.originalName,
-      pageCount: d.pageCount,
-      charCount: d.charCount,
-      uploadedAt: d.uploadedAt,
-      chunksCreated: Array.isArray(d.chunks) ? d.chunks.length : 0,
-    })));
+    const docs = await Document.aggregate([
+      { $match: { owner: new mongoose.Types.ObjectId(req.user.id) } },
+      { $project: {
+        filename: 1,
+        originalName: 1,
+        pageCount: 1,
+        charCount: 1,
+        uploadedAt: 1,
+        chunksCreated: { $size: { $ifNull: ['$chunks', []] } },
+      } },
+      { $sort: { uploadedAt: -1 } },
+    ]);
+    return res.json(docs);
   } catch (err) {
     console.error('List error:', err.message);
     return res.status(500).json({ error: 'Could not load documents.' });
