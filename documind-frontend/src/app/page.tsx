@@ -19,6 +19,15 @@ export interface Document {
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
 export default function Home() {
+  const [token, setToken] = useState<string | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [authName, setAuthName] = useState('');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authUser, setAuthUser] = useState<{name:string;email:string} | null>(null);
   const [documents, setDocuments] = useState<Document[]>([]);
   const [selectedDoc, setSelectedDoc] = useState<Document | null>(null);
   const [loading, setLoading] = useState(true);
@@ -30,7 +39,8 @@ export default function Home() {
   const fetchDocuments = async () => {
     setFetchError(null);
     try {
-      const res = await fetch(`${API}/api/documents`);
+      if (!token) return;
+      const res = await fetch(`${API}/api/documents`, { headers: { Authorization: `Bearer ${token}` } });
       if (!res.ok) throw new Error(`Server ${res.status}`);
       const data = await res.json();
       setDocuments(data);
@@ -43,10 +53,32 @@ export default function Home() {
   };
 
   useEffect(() => {
-    fetchDocuments();
-    // health check
+    const saved = localStorage.getItem('documind_token');
+    if (saved) setToken(saved);
+    else { setLoading(false); setAuthLoading(false); }
     fetch(`${API}/health`).then(r => setHealthOk(r.ok)).catch(() => setHealthOk(false));
   }, []);
+
+  useEffect(() => {
+    if (!token) return;
+    fetch(`${API}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(async (res) => { if (!res.ok) throw new Error('Session expired'); const data = await res.json(); setAuthUser(data.user); fetchDocuments(); })
+      .catch(() => { localStorage.removeItem('documind_token'); setToken(null); setAuthUser(null); setLoading(false); })
+      .finally(() => setAuthLoading(false));
+  }, [token]);
+
+  const handleAuth = async (event: React.FormEvent) => {
+    event.preventDefault(); setAuthError(''); setAuthBusy(true);
+    try {
+      const res = await fetch(`${API}/api/auth/${authMode}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: authName, email: authEmail, password: authPassword }) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Authentication failed.');
+      localStorage.setItem('documind_token', data.token); setToken(data.token); setAuthUser(data.user); setAuthPassword('');
+    } catch (error: any) { setAuthError(error.message || 'Unable to authenticate.'); }
+    finally { setAuthBusy(false); }
+  };
+
+  const handleLogout = () => { localStorage.removeItem('documind_token'); setToken(null); setAuthUser(null); setDocuments([]); setSelectedDoc(null); setLoading(false); };
 
   const handleUploadSuccess = (doc: Document) => {
     setDocuments(prev => [doc, ...prev]);
@@ -63,7 +95,7 @@ export default function Home() {
   const handleDelete = async (id: string) => {
     const docName = documents.find(d => d._id === id)?.originalName || 'Document';
     try {
-      const res = await fetch(`${API}/api/documents/${id}`, { method: 'DELETE' });
+      const res = await fetch(`${API}/api/documents/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
       if (!res.ok) throw new Error('Delete failed');
       setDocuments(prev => prev.filter(d => d._id !== id));
       if (selectedDoc?._id === id) setSelectedDoc(null);
@@ -72,6 +104,21 @@ export default function Home() {
       show(err.message || 'Delete failed', 'error');
     }
   };
+
+  if (authLoading) return <div className="min-h-screen flex items-center justify-center bg-surface text-muted">Checking your session…</div>;
+  if (!token) return (
+    <main className="min-h-screen flex items-center justify-center bg-surface px-4">
+      <form onSubmit={handleAuth} className="w-full max-w-sm rounded-2xl border border-border bg-panel p-7 space-y-4">
+        <div><h1 className="text-2xl font-semibold text-text">DocuMind</h1><p className="text-sm text-muted mt-1">Sign in to access your private documents.</p></div>
+        {authMode === 'register' && <label className="block text-sm text-muted">Name<input required minLength={2} maxLength={80} value={authName} onChange={e=>setAuthName(e.target.value)} className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-text" /></label>}
+        <label className="block text-sm text-muted">Email<input required type="email" maxLength={254} value={authEmail} onChange={e=>setAuthEmail(e.target.value)} className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-text" /></label>
+        <label className="block text-sm text-muted">Password<input required type="password" minLength={authMode === 'register' ? 12 : 1} maxLength={128} value={authPassword} onChange={e=>setAuthPassword(e.target.value)} className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-text" /></label>
+        {authError && <p role="alert" className="text-sm text-red-400">{authError}</p>}
+        <button disabled={authBusy} className="w-full rounded-lg bg-accent py-2.5 text-white disabled:opacity-50">{authBusy ? 'Please wait…' : authMode === 'login' ? 'Sign in' : 'Create account'}</button>
+        <button type="button" onClick={()=>{setAuthMode(authMode === 'login' ? 'register' : 'login');setAuthError('');}} className="w-full text-sm text-accent">{authMode === 'login' ? 'Create an account' : 'Already have an account? Sign in'}</button>
+      </form>
+    </main>
+  );
 
   return (
     <div className="flex h-screen overflow-hidden bg-surface">
@@ -107,7 +154,7 @@ export default function Home() {
 
         {/* Upload */}
         <div className="px-4 py-4 border-b border-border">
-          <DocumentUpload apiBase={API} onSuccess={handleUploadSuccess} />
+          <DocumentUpload apiBase={API} token={token} onSuccess={handleUploadSuccess} />
           {healthOk === false && (
             <p className="text-xs text-red-300 mt-2 bg-red-500/10 border border-red-500/20 rounded px-2 py-1">
               Backend offline — check <code className="font-mono">http://localhost:5000/health</code>
@@ -146,6 +193,7 @@ export default function Home() {
 
         {/* Footer */}
         <div className="px-4 py-3 border-t border-border">
+          <div className="mb-2 flex items-center justify-between gap-2"><span className="text-xs text-muted truncate">{authUser?.name || authUser?.email}</span><button onClick={handleLogout} className="text-xs text-accent">Sign out</button></div>
           <p className="text-xs text-muted">
             Powered by <span className="text-accent">GPT-4o-mini</span> + RAG
           </p>
@@ -166,7 +214,7 @@ export default function Home() {
 
         <main className="flex-1 flex flex-col overflow-hidden">
           {selectedDoc ? (
-            <ChatInterface document={selectedDoc} apiBase={API} />
+            <ChatInterface document={selectedDoc} apiBase={API} token={token} />
           ) : (
             <EmptyState />
           )}

@@ -7,8 +7,9 @@ const chunkSchema = new mongoose.Schema({
 }, { _id: false });
 
 const documentSchema = new mongoose.Schema({
-  filename: { type: String, required: true },
-  originalName: { type: String, required: true },
+  ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  filename: { type: String, required: true, maxlength: 180 },
+  originalName: { type: String, required: true, maxlength: 180 },
   uploadedAt: { type: Date, default: Date.now },
   pageCount: { type: Number, default: 0 },
   charCount: { type: Number, default: 0 },
@@ -18,6 +19,6 @@ const documentSchema = new mongoose.Schema({
 });
 
 // Index for faster lookups by uploadedAt
-documentSchema.index({ uploadedAt: -1 });
+documentSchema.index({ ownerId: 1, uploadedAt: -1 });
 
 module.exports = mongoose.model('Document', documentSchema);
