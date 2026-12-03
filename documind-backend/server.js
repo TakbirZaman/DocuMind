@@ -1,8 +1,6 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
-const helmet = require('helmet');
-const rateLimit = require('express-rate-limit');
 const mongoose = require('mongoose');
 const connectDB = require('./src/config/db');
 const authRoutes = require('./src/routes/auth.routes');
@@ -26,7 +24,16 @@ const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:3000')
   .split(',').map(origin => origin.trim()).filter(Boolean);
 
 app.disable('x-powered-by');
-app.use(helmet());
+app.use((req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    'Cross-Origin-Resource-Policy': 'same-site',
+  });
+  next();
+});
 app.use(cors({
   origin(origin, callback) {
     if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
@@ -36,16 +43,38 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization'],
 }));
 app.use(express.json({ limit: '32kb' }));
-app.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: 'draft-7', legacyHeaders: false }));
+
+// Per-process abuse guard. Use a shared store (e.g. Redis) before running multiple instances.
+const buckets = new Map();
+function rateLimit({ windowMs, limit }) {
+  return (req, res, next) => {
+    const key = `${req.ip}:${req.baseUrl}`;
+    const now = Date.now();
+    let bucket = buckets.get(key);
+    if (!bucket || bucket.resetAt <= now) bucket = { count: 0, resetAt: now + windowMs };
+    bucket.count += 1;
+    buckets.set(key, bucket);
+    if (buckets.size > 10000) {
+      for (const [bucketKey, value] of buckets) if (value.resetAt <= now) buckets.delete(bucketKey);
+    }
+    res.set('RateLimit-Limit', String(limit));
+    res.set('RateLimit-Remaining', String(Math.max(0, limit - bucket.count)));
+    res.set('RateLimit-Reset', String(Math.ceil(bucket.resetAt / 1000)));
+    if (bucket.count > limit) return res.status(429).json({ error: 'Too many requests. Please try again later.' });
+    return next();
+  };
+}
+
 app.use((req, _res, next) => {
   if (process.env.NODE_ENV !== 'production') console.log(`${new Date().toISOString()} ${req.method} ${req.path}`);
   next();
 });
 
-app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false }));
+app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 10 }));
 app.use('/api/auth', authRoutes);
+app.use('/api/documents', rateLimit({ windowMs: 60 * 1000, limit: 60 }));
 app.use('/api/documents', documentRoutes);
-app.use('/api/chat', rateLimit({ windowMs: 60 * 1000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false }));
+app.use('/api/chat', rateLimit({ windowMs: 60 * 1000, limit: 20 }));
 app.use('/api/chat', chatRoutes);
 
 app.get('/health', (req, res) => {
