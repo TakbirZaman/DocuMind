@@ -6,7 +6,10 @@ const { embedChunks } = require('../services/embedding.service');
 
 function safeFilename(name) {
   const basename = String(name || '').split(String.fromCharCode(92)).pop().split('/').pop();
-  const cleaned = basename.replace(/[\\x00-\\x1f\\x7f]/g, '').trim().slice(0, 180);
+  const cleaned = basename.split('').filter((character) => {
+    const code = character.charCodeAt(0);
+    return code >= 32 && code !== 127;
+  }).join('').trim().slice(0, 180);
   return cleaned || 'document.pdf';
 }
 
