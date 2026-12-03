@@ -15,8 +15,8 @@ test('signed tokens verify and retain the subject', () => {
 test('tampered tokens are rejected', () => {
   const token = signToken({ _id: '507f1f77bcf86cd799439011', email: 'person@example.com' });
   const [header, payload, signature] = token.split('.');
-  const altered = payload.slice(0, -1) + (payload.endsWith('a') ? 'b' : 'a');
-  assert.throws(() => verifyToken([header, altered, signature].join('.')));
+  const altered = (signature.startsWith('a') ? 'b' : 'a') + signature.slice(1);
+  assert.throws(() => verifyToken([header, payload, altered].join('.')));
 });
 
 test('expired tokens are rejected', () => {
