@@ -1,6 +1,7 @@
 const express = require('express');
 const multer = require('multer');
 const { uploadDocument, listDocuments, deleteDocument } = require('../controllers/document.controller');
+const { requireAuth } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -17,6 +18,7 @@ const upload = multer({
   },
 });
 
+router.use(requireAuth);
 router.post('/upload', upload.single('pdf'), uploadDocument);
 router.get('/', listDocuments);
 router.delete('/:id', deleteDocument);
