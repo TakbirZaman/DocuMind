@@ -55,7 +55,7 @@ export default function Home() {
   useEffect(() => {
     const saved = localStorage.getItem('documind_token');
     if (saved) setToken(saved);
-    else setLoading(false);
+    else { setLoading(false); setAuthLoading(false); }
     fetch(`${API}/health`).then(r => setHealthOk(r.ok)).catch(() => setHealthOk(false));
   }, []);
 
