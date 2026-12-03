@@ -39,8 +39,8 @@ function findTopChunks(chunks, queryEmbedding, topK = 5) {
 async function chat(req, res) {
   const { documentId, question } = req.body;
 
-  if (!documentId || !question) {
-    return res.status(400).json({ error: 'documentId and question are required.' });
+  if (!documentId || typeof question !== 'string' || !question.trim() || question.length > 4000) {
+    return res.status(400).json({ error: 'documentId and a question of up to 4,000 characters are required.' });
   }
 
   if (!mongoose.Types.ObjectId.isValid(documentId)) {
@@ -49,7 +49,7 @@ async function chat(req, res) {
 
   try {
     // 1. Fetch the document (with embeddings)
-    const doc = await Document.findById(documentId).lean();
+    const doc = await Document.findOne({ _id: documentId, ownerId: req.user._id }).lean();
     if (!doc) {
       return res.status(404).json({ error: 'Document not found.' });
     }
@@ -70,7 +70,7 @@ async function chat(req, res) {
     console.error('Chat error:', err);
     // If headers already sent (streaming started), we can't send a JSON error
     if (!res.headersSent) {
-      return res.status(500).json({ error: err.message });
+      return res.status(500).json({ error: 'Unable to generate an answer right now.' });
     }
   }
 }
